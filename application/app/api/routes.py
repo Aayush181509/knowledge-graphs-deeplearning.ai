@@ -3,11 +3,13 @@ from langchain_core.messages import HumanMessage
 
 from app.db.neo4j_client import get_neo4j
 from app.agents.graph import get_graph
+from app.agents.itinerary_graph import get_itinerary_graph
 from app.schemas.chat import ChatRequest, ChatResponse, ChatMessage
-from app.schemas.trip import TripPlanRequest, TripPlanResponse
+from app.schemas.trip import TripPlanRequest, TripPlanResponse, TripDay
 from app.schemas.search import SearchRequest, SearchResponse, SearchResult
 from app.tools.vector_search import vector_search
 from app.tools.emergency_dispatch import emergency_assessment
+from app.tools.sqlite_tool import save_trip
 
 router = APIRouter()
 
@@ -68,56 +70,73 @@ def chat(req: ChatRequest):
 
 
 # ---------------------------------------------------------------------------
-# Trip planning — dedicated endpoint
+# Trip planning — agentic RAG pipeline
 # ---------------------------------------------------------------------------
-@router.post("/trips/plan")
+@router.post("/trips/plan", response_model=TripPlanResponse)
 def plan_trip(req: TripPlanRequest):
-    graph = get_graph()
+    graph = get_itinerary_graph()
 
-    prompt = (
-        f"Plan a {req.days}-day trip to Nepal. "
-        f"Budget: ${req.budget_usd}. Style: {req.style}. "
-        f"Fitness level: {req.fitness}. "
-        f"Starting from: {req.start_location}. "
-    )
-    if req.dietary:
-        prompt += f"Dietary needs: {req.dietary}. "
-    if req.interests:
-        prompt += f"Interests: {', '.join(req.interests)}. "
-
-    result = graph.invoke({
-        "messages": [HumanMessage(content=prompt)],
-        "user_id": req.user_id,
-        "preferences": {
-            "budget_usd": req.budget_usd,
-            "style": req.style,
-            "fitness": req.fitness,
-            "dietary": req.dietary,
-            "interests": req.interests,
-        },
-        "current_location": req.start_location,
-        "trip_dates": {"days": req.days},
-        "intent": "",
-        "kg_results": [],
-        "vector_results": [],
-        "itinerary": [],
-        "alerts": [],
-        "next_agent": "",
-    }, config={"recursion_limit": GRAPH_RECURSION_LIMIT})
-
-    ai_content = ""
-    for m in reversed(result.get("messages", [])):
-        if hasattr(m, "type") and m.type == "ai" and m.content:
-            ai_content = m.content
-            break
-
-    return {
+    initial_state = {
+        "messages": [HumanMessage(content=f"Plan my {req.days}-day Nepal trip")],
         "user_id": req.user_id,
         "days": req.days,
-        "plan": ai_content,
-        "itinerary": result.get("itinerary", []),
-        "alerts": result.get("alerts", []),
+        "budget_usd": req.budget_usd,
+        "style": req.style,
+        "fitness": req.fitness,
+        "dietary": req.dietary,
+        "interests": req.interests,
+        "start_location": req.start_location,
+        "candidate_activities": [],
+        "draft_days": [],
+        "title": "",
+        "summary": "",
+        "constraint_warnings": [],
+        "permits_needed": [],
+        "total_cost_usd": 0.0,
     }
+
+    result = graph.invoke(initial_state, config={"recursion_limit": GRAPH_RECURSION_LIMIT})
+
+    # Map internal DayPlan dicts to the API TripDay schema
+    itinerary = [
+        TripDay(
+            day=d["day"],
+            area_id=d.get("area_id", ""),
+            location=d.get("area_name", ""),
+            altitude_m=d.get("altitude_m", 0),
+            is_rest_day=d.get("is_rest_day", False),
+            activity_ids=d.get("activity_ids", []),
+            activities=d.get("activity_names", []),
+            daily_theme=d.get("daily_theme", ""),
+            accommodation=d.get("accommodation_name", ""),
+            accommodation_cost_usd=d.get("accommodation_cost_usd", 0.0),
+            transport_from_prev=d.get("transport_from_prev", ""),
+            transport_cost_usd=d.get("transport_cost_usd", 0.0),
+            estimated_cost_usd=d.get("estimated_cost_usd", 0.0),
+            notes=d.get("notes", ""),
+        )
+        for d in result.get("draft_days", [])
+    ]
+
+    # Persist to SQLite
+    save_result = save_trip.invoke({
+        "user_id": req.user_id,
+        "title": result.get("title", "Nepal Trip"),
+        "summary": result.get("summary", ""),
+        "itinerary": [i.model_dump() for i in itinerary],
+    })
+
+    return TripPlanResponse(
+        trip_id=save_result.get("trip_id"),
+        user_id=req.user_id,
+        title=result.get("title", "Nepal Trip"),
+        summary=result.get("summary", ""),
+        days=req.days,
+        total_cost_usd=result.get("total_cost_usd", 0.0),
+        permits_needed=result.get("permits_needed", []),
+        itinerary=itinerary,
+        alerts=result.get("constraint_warnings", []),
+    )
 
 
 # ---------------------------------------------------------------------------
