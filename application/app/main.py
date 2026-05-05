@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,15 +10,21 @@ from app.db.sqlite_models import init_db
 from app.db.vector_store import ensure_collections
 from app.api.routes import router as api_router
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     init_db()
     ensure_collections()
+    logger.info("SQLite and ChromaDB initialized")
     yield
     # Shutdown
-    get_neo4j().close()
+    try:
+        get_neo4j().close()
+    except Exception:
+        pass
 
 
 app = FastAPI(

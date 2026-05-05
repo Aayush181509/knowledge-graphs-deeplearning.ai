@@ -70,6 +70,11 @@ def get_engine():
     global _engine
     if _engine is None:
         s = get_settings()
+        # Ensure the parent directory exists for the SQLite file
+        if s.sqlite_url.startswith("sqlite:///"):
+            from pathlib import Path
+            db_path = Path(s.sqlite_url.replace("sqlite:///", ""))
+            db_path.parent.mkdir(parents=True, exist_ok=True)
         _engine = create_engine(s.sqlite_url, echo=False)
     return _engine
 

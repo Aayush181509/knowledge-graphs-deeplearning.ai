@@ -1,7 +1,15 @@
+import logging
 from neo4j import GraphDatabase
+from neo4j.exceptions import ServiceUnavailable, AuthError, ConfigurationError
 from typing import Any
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+# Schemes that require routing-table resolution (Neo4j Aura / causal cluster).
+# Standalone instances must use bolt:// or bolt+s://.
+_ROUTING_SCHEMES = ("neo4j://", "neo4j+s://", "neo4j+ssc://")
 
 
 class Neo4jClient:
@@ -9,8 +17,16 @@ class Neo4jClient:
 
     def __init__(self) -> None:
         s = get_settings()
+        uri = s.neo4j_uri
+        if any(uri.startswith(scheme) for scheme in _ROUTING_SCHEMES):
+            logger.warning(
+                "NEO4J_URI uses a routing scheme (%s). "
+                "This requires a Neo4j cluster or Aura instance. "
+                "For a standalone server use bolt:// or bolt+s:// instead.",
+                uri,
+            )
         self._driver = GraphDatabase.driver(
-            s.neo4j_uri, auth=(s.neo4j_username, s.neo4j_password)
+            uri, auth=(s.neo4j_username, s.neo4j_password)
         )
         self._database = s.neo4j_database
 
@@ -22,7 +38,20 @@ class Neo4jClient:
         try:
             self._driver.verify_connectivity()
             return True
-        except Exception:
+        except AuthError as e:
+            logger.error("Neo4j authentication failed: %s", e)
+            return False
+        except ServiceUnavailable as e:
+            logger.error(
+                "Neo4j unreachable (%s). "
+                "If using neo4j+s:// with a standalone server, switch to bolt+s://. "
+                "Original error: %s",
+                self._driver._pool.address if hasattr(self._driver, "_pool") else "unknown",
+                e,
+            )
+            return False
+        except Exception as e:
+            logger.error("Neo4j connectivity check failed: %s: %s", type(e).__name__, e)
             return False
 
     # -- query helpers --

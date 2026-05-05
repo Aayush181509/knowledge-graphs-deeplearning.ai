@@ -21,10 +21,11 @@ class Settings(BaseSettings):
 
     # LangSmith
     langsmith_api_key: str = ""
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
     langsmith_project: str = "himalayan-guardian"
     langsmith_tracing: bool = True
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 @lru_cache

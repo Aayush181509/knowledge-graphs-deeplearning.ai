@@ -1,3 +1,5 @@
 .env
 # tutorial
 application
+*.pyc
+__pycache__/
