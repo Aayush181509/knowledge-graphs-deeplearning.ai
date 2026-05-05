@@ -70,12 +70,20 @@ def get_engine():
     global _engine
     if _engine is None:
         s = get_settings()
-        # Ensure the parent directory exists for the SQLite file
+        # Resolve relative sqlite:/// paths against this file's location so the
+        # DB ends up in application/data/ regardless of the process CWD.
         if s.sqlite_url.startswith("sqlite:///"):
             from pathlib import Path
-            db_path = Path(s.sqlite_url.replace("sqlite:///", ""))
+            raw = s.sqlite_url.replace("sqlite:///", "")
+            db_path = Path(raw) if Path(raw).is_absolute() else (
+                Path(__file__).parent.parent.parent / raw.lstrip("./")
+            )
             db_path.parent.mkdir(parents=True, exist_ok=True)
-        _engine = create_engine(s.sqlite_url, echo=False)
+            _engine = create_engine(f"sqlite:///{db_path}", echo=False)
+        else:
+            _engine = create_engine(s.sqlite_url, echo=False)
+        # Create tables on first engine creation (idempotent)
+        Base.metadata.create_all(bind=_engine)
     return _engine
 
 

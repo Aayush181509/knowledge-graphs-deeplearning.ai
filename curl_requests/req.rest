@@ -1,0 +1,275 @@
+@baseUrl = http://127.0.0.1:8000
+
+# ============================================================
+# HIMALAYAN GUARDIAN — API Test Requests
+# Use with the REST Client extension in VS Code.
+# Start the server: cd application && uvicorn app.main:app --reload
+# ============================================================
+
+
+###
+# ─────────────────────────────────────────────────────────────
+# HEALTH
+# ─────────────────────────────────────────────────────────────
+
+### Health Check — verifies Neo4j connectivity and node/rel counts
+GET {{baseUrl}}/health
+
+
+###
+# ─────────────────────────────────────────────────────────────
+# CHAT  POST /chat
+# Conversational endpoint — router classifies intent and
+# dispatches to planner / search / emergency / general_chat.
+# ─────────────────────────────────────────────────────────────
+
+### General question (→ general_chat node)
+POST {{baseUrl}}/chat
+Content-Type: application/json
+
+{
+  "user_id": "user-001",
+  "message": "Namaste! What's the best time of year to visit Nepal?",
+  "preferences": {},
+  "current_location": "CT-KTM"
+}
+
+###
+
+### Permit query (→ search node)
+POST {{baseUrl}}/chat
+Content-Type: application/json
+
+{
+  "user_id": "user-001",
+  "message": "What permits do I need for the Everest Base Camp trek?",
+  "preferences": {},
+  "current_location": "CT-KTM"
+}
+
+###
+
+### Trip planning intent (→ planner node)
+POST {{baseUrl}}/chat
+Content-Type: application/json
+
+{
+  "user_id": "user-001",
+  "message": "Plan me a 5-day trip to Nepal. I love trekking and photography. Budget is $600.",
+  "preferences": {
+    "budget_usd": 600,
+    "fitness": "moderate",
+    "interests": ["trekking", "photography"]
+  },
+  "current_location": "CT-KTM"
+}
+
+###
+
+### Altitude emergency (→ emergency node)
+POST {{baseUrl}}/chat
+Content-Type: application/json
+
+{
+  "user_id": "user-emergency",
+  "message": "HELP! My friend has severe headache, can't walk, and is vomiting. We are at 5100m near Lobuche.",
+  "preferences": {},
+  "current_location": "A-KHMB"
+}
+
+###
+
+### Search query (→ search node)
+POST {{baseUrl}}/chat
+Content-Type: application/json
+
+{
+  "user_id": "user-001",
+  "message": "Best budget guesthouses in Thamel Kathmandu?",
+  "preferences": {},
+  "current_location": "CT-KTM"
+}
+
+
+###
+# ─────────────────────────────────────────────────────────────
+# ITINERARY PLANNER  POST /trips/plan
+# Agentic RAG pipeline:
+#   drafter (structured LLM) → validator (altitude + permits)
+#   → enricher (KG accommodation + transport) → budget check
+# Returns structured day-by-day TripPlanResponse.
+# ─────────────────────────────────────────────────────────────
+
+### 5-day Everest region trek — moderate fitness, balanced budget
+POST {{baseUrl}}/trips/plan
+Content-Type: application/json
+
+{
+  "user_id": "user-trek",
+  "days": 5,
+  "budget_usd": 900,
+  "style": "balanced",
+  "fitness": "moderate",
+  "interests": ["trekking", "mountains", "photography"],
+  "start_location": "CT-KTM"
+}
+
+###
+
+### 7-day Annapurna + culture combo — first-time visitor
+POST {{baseUrl}}/trips/plan
+Content-Type: application/json
+
+{
+  "user_id": "user-firsttime",
+  "days": 7,
+  "budget_usd": 1200,
+  "style": "balanced",
+  "fitness": "moderate",
+  "dietary": "vegetarian",
+  "interests": ["trekking", "culture", "temples", "local food"],
+  "start_location": "CT-KTM"
+}
+
+###
+
+### 3-day cultural budget trip — Kathmandu Valley heritage
+POST {{baseUrl}}/trips/plan
+Content-Type: application/json
+
+{
+  "user_id": "user-culture",
+  "days": 3,
+  "budget_usd": 300,
+  "style": "budget",
+  "fitness": "low",
+  "dietary": "vegetarian",
+  "interests": ["temples", "heritage", "art", "food"],
+  "start_location": "CT-KTM"
+}
+
+###
+
+### 10-day adventure — high fitness, strenuous trek
+POST {{baseUrl}}/trips/plan
+Content-Type: application/json
+
+{
+  "user_id": "user-adventure",
+  "days": 10,
+  "budget_usd": 2500,
+  "style": "comfort",
+  "fitness": "high",
+  "interests": ["trekking", "mountaineering", "adventure", "Everest"],
+  "start_location": "CT-KTM"
+}
+
+###
+
+### 5-day luxury experience — Pokhara + Annapurna
+POST {{baseUrl}}/trips/plan
+Content-Type: application/json
+
+{
+  "user_id": "user-luxury",
+  "days": 5,
+  "budget_usd": 2000,
+  "style": "luxury",
+  "fitness": "moderate",
+  "dietary": "",
+  "interests": ["scenic views", "paragliding", "spa", "fine dining", "nature"],
+  "start_location": "CT-POK"
+}
+
+###
+
+### 4-day wildlife safari — Chitwan / Bardiya
+POST {{baseUrl}}/trips/plan
+Content-Type: application/json
+
+{
+  "user_id": "user-wildlife",
+  "days": 4,
+  "budget_usd": 600,
+  "style": "balanced",
+  "fitness": "low",
+  "interests": ["wildlife", "safari", "nature", "birds", "jungle"],
+  "start_location": "CT-KTM"
+}
+
+
+###
+# ─────────────────────────────────────────────────────────────
+# VECTOR SEARCH  GET /search
+# Semantic similarity search over ChromaDB collections.
+# Collections: places | activities | accommodations | services | safety
+# ─────────────────────────────────────────────────────────────
+
+### Search places — high altitude mountain gateway
+GET {{baseUrl}}/search?q=high+altitude+gateway+trekking+village&collection=places&top_k=5
+
+###
+
+### Search activities — budget trekking for beginners
+GET {{baseUrl}}/search?q=easy+beginner+trek+day+hike&collection=activities&top_k=5
+
+###
+
+### Search activities — strenuous mountain climbing
+GET {{baseUrl}}/search?q=technical+mountaineering+summit+expedition&collection=activities&top_k=5
+
+###
+
+### Search accommodations — budget lodges in mountains
+GET {{baseUrl}}/search?q=cheap+teahouse+mountain+lodge+budget&collection=accommodations&top_k=5
+
+###
+
+### Search safety — altitude sickness prevention
+GET {{baseUrl}}/search?q=altitude+sickness+symptoms+treatment&collection=safety&top_k=5
+
+###
+
+### Search services — helicopter rescue high altitude
+GET {{baseUrl}}/search?q=helicopter+rescue+emergency+evacuation&collection=services&top_k=5
+
+###
+
+### Search places — sacred Buddhist pilgrimage
+GET {{baseUrl}}/search?q=sacred+Buddhist+stupa+pilgrimage&collection=places&top_k=3
+
+
+###
+# ─────────────────────────────────────────────────────────────
+# EMERGENCY  POST /emergency
+# Comprehensive emergency assessment: hospitals, rescue services,
+# helicopter operators, insurance, emergency contacts.
+# ─────────────────────────────────────────────────────────────
+
+### HAPE — Khumbu / Everest region (most critical altitude emergency)
+POST {{baseUrl}}/emergency?location_id=A-KHMB&condition=HAPE+severe+wet+cough+cannot+walk+at+5300m+helicopter+needed
+
+###
+
+### AMS — Annapurna region
+POST {{baseUrl}}/emergency?location_id=A-ANAP&condition=AMS+severe+headache+vomiting+at+4200m
+
+###
+
+### Injury — broken leg on trail, Langtang
+POST {{baseUrl}}/emergency?location_id=A-LANG&condition=broken+leg+cannot+walk+need+evacuation
+
+###
+
+### Theft / crime — Kathmandu city centre
+POST {{baseUrl}}/emergency?location_id=CT-KTM&condition=passport+and+wallet+stolen+in+Thamel+need+embassy+and+police
+
+###
+
+### Medical emergency — Pokhara
+POST {{baseUrl}}/emergency?location_id=CT-POK&condition=chest+pain+possible+cardiac+event+need+hospital
+
+###
+
+### Lost trekker — remote area
+POST {{baseUrl}}/emergency?location_id=A-MANA&condition=trekker+lost+for+24+hours+no+communication+last+seen+on+Manaslu+circuit

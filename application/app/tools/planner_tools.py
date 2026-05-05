@@ -75,7 +75,7 @@ def find_activities_by_interest(
                    area.name AS area_name,
                    collect(DISTINCT s.name) AS best_seasons,
                    collect(DISTINCT p.name) AS permits_required
-            ORDER BY a.max_altitude_m DESC
+            ORDER BY max_altitude_m DESC
             """,
             {"ids": candidate_ids, "difficulties": allowed},
         )
