@@ -1,5 +1,11 @@
 .env
 # tutorial
-application
+# application
 *.pyc
 __pycache__/
+.DS_Store
+.claude
+application/.venv/
+application/.env
+data
+config.cpython-310.pyc
